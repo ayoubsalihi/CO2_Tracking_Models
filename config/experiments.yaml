@@ -1,4 +1,4 @@
-dataset: data/questions.jsonl
+dataset: data/benchmark_questions.jsonl
 output: results/raw
 repetitions: 3
 order_seed: 42
