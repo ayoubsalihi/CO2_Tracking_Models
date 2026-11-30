@@ -1,0 +1,25 @@
+dataset: data/questions.jsonl
+output: results/raw
+repetitions: 3
+order_seed: 42
+instructions: Answer the multiple-choice question with exactly one letter (A, B, C, or D).
+warmup_question: "Which number comes after 1? A) 8 B) 2 C) 6 D) 4"
+runtime:
+  endpoint: http://127.0.0.1:11434
+  timeout_seconds: 180
+  keep_alive: "30m"
+  think: false
+  options:
+    num_gpu: 0
+    num_thread: 4
+    num_ctx: 2048
+    num_predict: 16
+    temperature: 0
+    seed: 42
+tracking:
+  enabled: true
+  country_iso_code: null
+  measure_power_secs: 1
+models:
+  - tag: gemma4:12b
+    quantization: Q4_K_M
