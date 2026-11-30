@@ -1,21 +1,49 @@
 # Green Local LLM Benchmark
 
-A student research project comparing the answer quality, energy consumption, and speed of language models running locally on one computer.
+A student research project measuring the answer quality, energy consumption, and speed of `gemma4:12b` running locally on one computer.
 
-**Status:** planning and measurement pilot. Implementation and benchmark results are not yet available.
+**Status:** the CPU-only Gemma smoke test is complete. The measured energy pilot is pending.
+
+## Run the Windows pilot
+
+From the project root, create a Python 3.10+ environment and install the dependencies.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+Start Ollama. If it is already running, use that instance. Run the remaining commands from a separate PowerShell window.
+
+```powershell
+ollama serve
+```
+
+If `ollama list` already shows `gemma4:12b`, skip the pull and run the smoke test directly.
+
+```powershell
+ollama pull gemma4:12b
+.\.venv\Scripts\python.exe -m scripts.run_experiments --no-energy --repetitions 1
+```
+
+For a measured pilot, replace `YOUR_COUNTRY_CODE` with the three-letter ISO 3166-1 code for the machine's physical location.
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.run_experiments --country YOUR_COUNTRY_CODE --repetitions 1
+```
+
+Each completed batch writes `run.json`, `responses.jsonl`, and, when tracking is enabled, `emissions.csv` under `results/raw/<run-id>/`. Review CodeCarbon's startup logs to identify the measurement method before interpreting the energy estimates. The config defaults to three runs of the same Gemma batch. Run one benchmark at a time on the test machine.
 
 ## Project idea
 
-Can we reduce the energy needed to answer questions with a local language model while maintaining acceptable answer quality?
+How much energy and time does `gemma4:12b` need to answer a fixed set of questions on this laptop, and how accurate are its answers?
 
-We will run the same set of questions through different model configurations, estimate their energy use and carbon emissions, and compare the tradeoffs. The contribution is a reproducible experimental comparison, not the creation of a new language model.
+We will repeat the same question batch, estimate energy use and carbon emissions, and report the average and variability across runs.
 
 ## Scope
 
-- Run existing models locally; no external inference API.
-- Benchmark text inference, not model training or fine-tuning.
-- Compare quantization levels within the same model checkpoint.
-- Optionally compare model families and sizes.
+- Run `gemma4:12b` locally through Ollama.
+- Benchmark CPU-only text inference.
 - Produce a notebook, raw results, charts, and a poster.
 
 **Academic alignment:** Project 49 originally covers training energy and a classical ML versus deep learning comparison. This proposal changes the scope to local LLM inference and requires agreement with the teacher. It does not reproduce the original training footprint of downloaded models.
@@ -24,32 +52,26 @@ We will run the same set of questions through different model configurations, es
 
 | Component | Available hardware |
 |---|---|
-| Processor | Intel Core i7, 8th generation; exact model to record |
+| Processor | Intel Core i7-8650U |
 | Memory | 32 GB RAM |
 | Storage | 512 GB SSD; free space to check |
 | GPU | Intel(R) UHD Graphics 620 |
 | Initial execution plan | CPU-only pilot, subject to hardware confirmation |
 
-All primary benchmark configurations will run on this same machine. Model feasibility and execution time will be checked with a small pilot before full experiments.
+All benchmark runs use this machine. The ten-question pilot checks whether the model runs reliably and how long the batch takes.
 
-## Candidate experiments
+A tracking smoke test detected Windows Energy Meter Interface (RAPL) for CPU energy and an estimation model for RAM. Confirm the method again in the measured pilot logs.
 
-| Experiment | Comparison | Purpose |
-|---|---|---|
-| Core benchmark | One small Qwen checkpoint in two quantization formats | Study the effect of quantization |
-| Optional extension | A second Qwen model size | Study the practical size-quality-energy tradeoff |
-| Additional candidate | Gemma via the requested Ollama tag `gemma4:12b` | Explore a larger model if the pilot is practical |
+## Model configuration
 
-Exact model identifiers, revisions, quantization formats, and file hashes must be recorded before measurement. Gemma is a candidate, not a confirmed configuration.
-
-A comparison between a small Qwen model and a larger Gemma model changes both family and size. It supports a comparison of complete configurations on this machine, not a claim that architecture alone caused the difference.
+The pilot uses Ollama's `gemma4:12b` tag at Q4_K_M. Thinking is disabled for the single-letter multiple-choice task. The runner checks the installed quantization and records the model manifest digest before measurement.
 
 ## Proposed technical stack
 
 | Tool | Role |
 |---|---|
 | Python + virtual environment | Experiment automation |
-| Ollama or llama.cpp | Local model execution; choose one runtime for the main comparison |
+| Ollama | Local model execution |
 | Python HTTP client | Send requests to the local runtime |
 | CodeCarbon | Estimate energy consumption and carbon emissions |
 | pandas | Process and summarize results |
@@ -59,7 +81,7 @@ A comparison between a small Qwen model and a larger Gemma model changes both fa
 | YAML | Store experiment configuration |
 | Git / GitHub | Version code, configuration, and documentation |
 
-Ollama is a convenient candidate for the requested model tag. The runtime choice remains to be finalized. Package and runtime versions will be pinned during implementation.
+The pilot uses Ollama. Each run records the runtime version and the Ollama manifest digest for the selected model.
 
 ## Local architecture
 
@@ -67,7 +89,7 @@ Ollama is a convenient candidate for the requested model tag. The runtime choice
 flowchart TD
     subgraph PC["Test computer"]
         A["Questions and configuration"] --> B["Python experiment runner"]
-        B --> C["Local runtime and model"]
+        B --> C["Ollama with gemma4:12b"]
         C --> B
         B --> D["Responses and evaluation"]
         E["CodeCarbon machine tracking"] --> F["Energy measurements"]
@@ -77,37 +99,36 @@ flowchart TD
     end
 ```
 
-A local runtime may expose a localhost HTTP endpoint. This is communication between programs on the same computer, not a cloud model API.
+The runner sends prompts to Ollama over localhost HTTP.
 
 The runner starts and stops tracking around the question batch. Because the model runtime is a separate process, tracking must cover its workload rather than only the Python client.
 
 ## Experimental protocol
 
 1. Validate the dataset, configuration, model identity, and runtime.
-2. Load one model at a time and record loading separately.
+2. Load Gemma and record loading separately.
 3. Perform an excluded warm-up.
 4. Start energy tracking.
 5. Send the fixed question batch sequentially.
 6. Wait for all responses, then stop tracking.
 7. Score responses outside the measured interval.
 8. Save raw outputs, measurements, and environment metadata.
-9. Repeat each configuration at least three times, varying execution order.
+9. Repeat the batch at least three times with the same settings.
 10. Report averages and variability.
 
 ### Controls
 
 - Same questions, question order, prompt instructions, and scoring rules.
-- Fixed context limit, output-token cap, thread settings, and generation parameters where comparable.
-- Record each model's native chat template and reasoning mode.
+- Fixed context limit, output-token cap, thread settings, and generation parameters.
+- Record the chat template and reasoning mode.
 - Keep the laptop plugged in with a consistent power mode.
 - Close unrelated workloads and keep cooling conditions consistent.
 - Distinguish model loading, warm-up, inference, and evaluation.
 - Measure batches rather than claiming precise energy readings for short individual answers.
-- For the quantization study, change only quantization and preserve the checkpoint.
 
 ## Evaluation data
 
-Use a fixed set of multiple-choice questions with verified answers. Begin with ten questions for a technical pilot; choose the full benchmark size after reviewing runtime and dataset quality.
+The technical pilot uses ten original multiple-choice questions with manually verified answers. Choose the full benchmark size and dataset after reviewing runtime and dataset quality.
 
 Each JSONL line contains one item:
 
@@ -117,7 +138,7 @@ Each JSONL line contains one item:
 
 The example illustrates the format only; it is not a sufficient benchmark. The answer key is used by the evaluator and must not be included in prompts.
 
-Define answer extraction rules before full experiments. Invalid responses count as incorrect and are also reported separately. Record the dataset source, license, version, and selection method.
+The pilot accepts a single letter from A to D, case-insensitive, with an optional trailing period. Invalid responses count as incorrect and are also reported separately. For the full benchmark, record the dataset source, license, version, and selection method.
 
 ## Measurements
 
@@ -130,7 +151,7 @@ Define answer extraction rules before full experiments. Invalid responses count 
 | Generation | Input and output token counts |
 | Reproducibility | Model identity, quantization, hardware, runtime version, configuration, timestamps |
 
-Energy per output token is supplementary: tokenizers differ between model families, and a short incorrect answer is not an improvement. Quality and energy per completed question should be interpreted together.
+Interpret accuracy and energy per completed question together.
 
 ## Project structure
 
@@ -139,7 +160,7 @@ green-local-llm/
 ├── README.md
 ├── requirements.txt
 ├── .gitignore
-├── configs/
+├── config/
 │   └── experiments.yaml
 ├── data/
 │   └── questions.jsonl
@@ -157,13 +178,13 @@ green-local-llm/
 │   ├── raw/
 │   └── summaries/
 ├── notebooks/
-│   └── analysis.ipynb
+│   └── analytics.ipynb
 └── figures/
 ```
 
 | Location | Responsibility |
 |---|---|
-| `configs/` | Experiment settings without editing Python |
+| `config/` | Experiment settings without editing Python |
 | `data/` | Questions and answer keys |
 | `models/` | Model documentation or manually managed files; avoid duplicating runtime-managed downloads |
 | `src/model_client.py` | Communicate with the local runtime |
@@ -177,13 +198,13 @@ green-local-llm/
 | `notebooks/` | Analyze saved experiments |
 | `figures/` | Exported charts for the poster or report |
 
-This is the planned structure, not a claim that these modules already exist. Large model files and virtual environments should be excluded from Git.
+The analysis notebook is planned for the results phase. Large model files and virtual environments should be excluded from Git.
 
 ## Team responsibilities
 
 | Owner | Responsibilities |
 |---|---|
-| Developer / experiment lead | Local model setup, benchmark coding, energy tracking, configuration comparison, execution |
+| Developer / experiment lead | Local model setup, benchmark coding, energy tracking, execution |
 | Partner / evaluation lead | Verified dataset, scoring specification, result validation, charts, methodology, poster draft |
 | Both | Experiment design, integration, interpretation, limitations, final presentation |
 
@@ -192,12 +213,11 @@ Agree on result formats early and integrate one complete measured run before exp
 ## Milestones
 
 - [ ] Confirm revised scope with the teacher.
-- [ ] Record exact hardware and select the local runtime.
-- [ ] Select and identify the initial Qwen configurations.
-- [ ] Complete one Python-to-local-model request.
+- [x] Record the CPU model and select the local runtime for the pilot.
+- [x] Select and identify the `gemma4:12b` configuration.
+- [x] Complete the ten-question Gemma smoke test.
 - [ ] Complete a ten-question measured pilot and inspect tracking logs.
 - [ ] Validate scoring and raw result formats.
-- [ ] Decide whether Gemma 12B is practical.
 - [ ] Execute repeated controlled experiments.
 - [ ] Analyze quality-energy-latency tradeoffs.
 - [ ] Deliver the notebook, raw results, reproducibility instructions, and poster.
@@ -208,9 +228,9 @@ CodeCarbon produces estimates whose reliability depends on available hardware in
 
 Use the computing location for emissions assumptions. Report energy alongside emissions, since carbon estimates depend on the electricity mix.
 
-The study covers the tracked inference workload. It does not measure original model training, hardware manufacturing, or a complete lifecycle footprint. Conclusions apply to the tested machine, dataset, runtime, and configurations.
+The study covers the tracked inference workload. Conclusions apply to the tested machine, dataset, Ollama version, and Gemma configuration.
 
 ## Expected outcome
 
-Identify which tested configuration offers the most useful balance of answer quality, energy consumption, and response time. Report measured results and uncertainty without assuming in advance that a smaller or more quantized model will always be better.
+Report Gemma's answer accuracy, energy per completed question, and response time on the test laptop, with the variability across runs.
 
