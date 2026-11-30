@@ -2,7 +2,7 @@
 
 A student research project measuring the answer quality, energy consumption, and speed of `gemma4:12b` running locally on one computer.
 
-**Status:** the CPU-only Gemma smoke test is complete. The measured energy pilot is pending.
+**Status:** the ten-question smoke test and measured pilot are complete. The default benchmark now uses 30 questions.
 
 ## Run the Windows pilot
 
@@ -23,10 +23,10 @@ If `ollama list` already shows `gemma4:12b`, skip the pull and run the smoke tes
 
 ```powershell
 ollama pull gemma4:12b
-.\.venv\Scripts\python.exe -m scripts.run_experiments --no-energy --repetitions 1
+.\.venv\Scripts\python.exe -m scripts.run_experiments --dataset data/questions.jsonl --no-energy --repetitions 1
 ```
 
-For a measured pilot, replace `YOUR_COUNTRY_CODE` with the three-letter ISO 3166-1 code for the machine's physical location.
+For the 30-question measured benchmark, replace `YOUR_COUNTRY_CODE` with the three-letter ISO 3166-1 code for the machine's physical location. The example runs one batch. Omit `--repetitions 1` to run three batches.
 
 ```powershell
 .\.venv\Scripts\python.exe -m scripts.run_experiments --country YOUR_COUNTRY_CODE --repetitions 1
@@ -128,7 +128,7 @@ The runner starts and stops tracking around the question batch. Because the mode
 
 ## Evaluation data
 
-The technical pilot uses ten original multiple-choice questions with manually verified answers. Choose the full benchmark size and dataset after reviewing runtime and dataset quality.
+The default benchmark uses 30 original multiple-choice questions covering factual recall, arithmetic, and short reasoning. The first ten are also available as a standalone smoke test in `data/questions.jsonl`. Each results file records the dataset path and SHA-256 digest.
 
 Each JSONL line contains one item:
 
@@ -163,6 +163,7 @@ green-local-llm/
 ├── config/
 │   └── experiments.yaml
 ├── data/
+│   ├── benchmark_questions.jsonl
 │   └── questions.jsonl
 ├── models/
 │   └── README.md
@@ -216,7 +217,8 @@ Agree on result formats early and integrate one complete measured run before exp
 - [x] Record the CPU model and select the local runtime for the pilot.
 - [x] Select and identify the `gemma4:12b` configuration.
 - [x] Complete the ten-question Gemma smoke test.
-- [ ] Complete a ten-question measured pilot and inspect tracking logs.
+- [x] Complete a ten-question measured pilot.
+- [ ] Run the expanded 30-question benchmark.
 - [ ] Validate scoring and raw result formats.
 - [ ] Execute repeated controlled experiments.
 - [ ] Analyze quality-energy-latency tradeoffs.
